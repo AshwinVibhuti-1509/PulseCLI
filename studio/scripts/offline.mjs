@@ -10,27 +10,58 @@ for (const font of ["inter", "jetbrains-mono"])
     "node_modules/@fontsource-variable/" + font + "/LICENSE",
     "dist/" + font + "-LICENSE.txt",
   );
-const paths = [
-  "index.html",
+const assets = [
   "pulse.svg",
-  ...readdirSync("dist/assets").map((f) => "assets/" + f),
+  ...readdirSync("dist/assets")
+    .sort()
+    .map((f) => "assets/" + f),
 ];
+// The directory is the public HTML URL. Some hosts redirect index.html to it.
+const worker = `
+const entry = self.registration.scope;
+const index = new URL("index.html", entry).href;
+const prefix = "pulsecli-" + entry + "|";
+const version = prefix + "__REVISION__";
+const files = [entry, ...${JSON.stringify(assets)}.map(f => new URL(f, entry).href)];
+
+self.oninstall = event => event.waitUntil((async () => {
+  const cache = await caches.open(version);
+  await cache.addAll(files.map(url => new Request(url, {
+    cache: "reload", redirect: "error"
+  })));
+  // Replace a broken RC2 controller only after the entire new shell is ready.
+  await self.skipWaiting();
+})());
+
+self.onactivate = event => event.waitUntil((async () => {
+  const keys = await caches.keys();
+  await Promise.all(keys.filter(k => k.startsWith(prefix) && k !== version)
+    .map(k => caches.delete(k)));
+  await self.clients.claim();
+})());
+
+self.onfetch = event => {
+  const request = event.request;
+  if (request.method !== "GET") return;
+  const path = request.url.split("#")[0].split("?")[0];
+  const key = path === index ? entry : path;
+  if (!files.includes(key)) return;
+  event.respondWith((async () => {
+    const cache = await caches.open(version);
+    const hit = await cache.match(key);
+    // Navigations use manual redirect handling and cannot consume a followed redirect.
+    if (hit?.ok && !hit.redirected) return hit;
+    return fetch(request);
+  })());
+};
+`;
 const hash = createHash("sha256");
-for (const path of paths) hash.update(readFileSync("dist/" + path));
+hash.update(worker);
+for (const path of ["index.html", ...assets])
+  hash.update(readFileSync("dist/" + path));
 writeFileSync(
   "dist/sw.js",
-  `
-const prefix='pulsecli-'+self.registration.scope+'|'
-const version=prefix+'${hash.digest("hex").slice(0, 16)}'
-const files=${JSON.stringify(paths)}.map(f=>new URL(f,self.registration.scope).href)
-self.oninstall=e=>e.waitUntil(caches.open(version).then(c=>c.addAll(files)))
-self.onactivate=e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith(prefix)&&k!==version).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))
-self.onfetch=e=>{
- const path=e.request.url.split('#')[0].split('?')[0]
- const url=path===self.registration.scope?files[0]:path
- if(e.request.method==='GET'&&files.includes(url))e.respondWith(caches.open(version).then(c=>c.match(url)).then(r=>r||fetch(e.request)))
-}
-`,
+  worker.replace("__REVISION__", hash.digest("hex").slice(0, 16)),
 );
 
 import "./notices.mjs";

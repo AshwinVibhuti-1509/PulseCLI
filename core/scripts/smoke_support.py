@@ -41,6 +41,7 @@ def run(args, cwd, env, expected=0, timeout=45):
 
 
 def check_roots(site, roots):
+    site = Path(site).resolve()
     for root in roots:
         require(Path(root).resolve() == site, f"Unexpected dependency directory: {root}")
 
@@ -49,9 +50,10 @@ PROBE = """
 import importlib.metadata as m, pathlib, sys, sysconfig
 import pulsecli, pulsecli.cli, typer, rich, click
 site = pathlib.Path(sysconfig.get_path('purelib')).resolve()
-if site != pathlib.Path(sys.argv[1]).resolve() or pathlib.Path(sys.prefix) not in site.parents:
+prefix = pathlib.Path(sys.prefix).resolve(strict=True)
+if site != pathlib.Path(sys.argv[1]).resolve() or prefix not in site.parents:
     raise RuntimeError('Incorrect virtual environment')
-if sys.prefix == sys.base_prefix or any(site.glob('*.pth')):
+if prefix == pathlib.Path(sys.base_prefix).resolve(strict=True) or any(site.glob('*.pth')):
     raise RuntimeError("Expected an isolated environment without path injection")
 info = m.distribution("pulsecli")
 print("Requires-Python", info.metadata["Requires-Python"], "Requires-Dist", info.requires)
@@ -81,7 +83,7 @@ def install(wheel, area, wheelhouse=None):
     """Use host pip to target a fresh pip-free venv, including on minimal Linux."""
     wheelhouse = Path(wheelhouse or os.environ["PULSECLI_WHEELHOUSE"]).resolve()
     require(wheelhouse.is_dir(), f"Missing local wheelhouse: {wheelhouse}")
-    venv = area / "venv"
+    venv = area.resolve(strict=True) / "venv"
     require(not venv.exists(), "Refusing to reuse an existing target environment")
     bin_dir = venv / ("Scripts" if os.name == "nt" else "bin")
     python = bin_dir / ("python.exe" if os.name == "nt" else "python")

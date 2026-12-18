@@ -171,7 +171,7 @@ class PublicationSafetyR1Tests(M03Fixture):
         destination = self.root / "ordinary.json"
         destination.write_text("old", encoding="utf-8")
         result = publish_bytes_atomically(b'{"new":true}\n', destination, self.db, overwrite=True)
-        self.assertEqual(result, destination)
+        self.assertEqual(result.resolve(strict=True), destination.resolve(strict=True))
         self.assertEqual(destination.read_bytes(), b'{"new":true}\n')
 
     def test_failed_atomic_publication_preserves_existing_destination(self):
