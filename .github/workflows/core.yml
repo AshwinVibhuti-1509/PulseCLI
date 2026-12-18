@@ -1,0 +1,71 @@
+name: Core and forecast parity
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+
+jobs:
+  core:
+    name: Core on ${{ matrix.os }} with Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ['3.13']
+        include:
+          - os: ubuntu-latest
+            python: '3.10'
+          - os: ubuntu-latest
+            python: '3.14'
+          - os: macos-latest
+            python: '3.13'
+    defaults:
+      run:
+        working-directory: core
+    env:
+      PYTHONUTF8: '1'
+      PYTHONNOUSERSITE: '1'
+      TERM: xterm-256color
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Prepare isolated verification dependencies
+        run: |
+          python -m pip download --only-binary=:all: -d ../wheelhouse -r verification.txt
+          python -m pip install --no-index --find-links ../wheelhouse -r verification.txt
+          python -m pip check
+      - name: Restore the POSIX executable bit for ZIP-based imports
+        if: runner.os != 'Windows'
+        run: chmod +x scripts/smoke-posix.sh
+      - name: Compile and test
+        env:
+          # Match the compact presentation expected by the default CLI assertions.
+          COLUMNS: '80'
+          PULSECLI_DB: ${{ runner.temp }}/pulsecli-ci.db
+          PULSECLI_WHEELHOUSE: ${{ github.workspace }}/wheelhouse
+        run: |
+          python -m compileall -q pulsecli tests scripts
+          python -W default::ResourceWarning -m unittest discover -s tests -v
+      - name: Replay Studio fixtures against Core
+        run: python -I -B ../scripts/check_parity.py
+      - name: Build wheel and source distribution
+        run: python -m build --no-isolation
+      - name: Verify both clean installs
+        env:
+          PULSECLI_WHEELHOUSE: ${{ github.workspace }}/wheelhouse
+        run: python scripts/verify_release.py dist/pulsecli-1.4.0rc1-py3-none-any.whl dist/pulsecli-1.4.0rc1.tar.gz
+      - name: POSIX smoke
+        if: runner.os != 'Windows'
+        env:
+          PULSECLI_WHEELHOUSE: ${{ github.workspace }}/wheelhouse
+        run: sh scripts/smoke-posix.sh dist/pulsecli-1.4.0rc1-py3-none-any.whl
+      - name: Windows smoke
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/smoke-windows.ps1 -WheelPath ./dist/pulsecli-1.4.0rc1-py3-none-any.whl -Wheelhouse ../wheelhouse
+

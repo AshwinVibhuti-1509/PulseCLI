@@ -1,0 +1,38 @@
+name: Studio browser checks
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+
+jobs:
+  studio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: studio
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: studio/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Check source and test math
+        run: |
+          npm run check
+          npm run lint
+          npm test
+      - name: Build the static site
+        run: npm run build
+      - name: Prepare Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Exercise the production build
+        run: |
+          npm run e2e
+          node scripts/hosting-check.mjs
+          node scripts/contrast.mjs
+

@@ -1,0 +1,5 @@
+include LICENSE README.md requirements.txt verification.txt MIGRATIONS.md
+recursive-include docs *.md
+recursive-include scripts *.py *.ps1 *.sh
+recursive-include tests *.py
+global-exclude *.pyc *.pyo

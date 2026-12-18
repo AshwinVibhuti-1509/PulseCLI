@@ -1,0 +1,71 @@
+# Python packaging/build output
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+build/
+dist/
+.eggs/
+.wheels/
+
+# Virtual environments and local configuration
+.venv/
+venv/
+env/
+ENV/
+.env
+.env.*
+!.env.example
+
+# Test/coverage/editor output
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.tox/
+.nox/
+.idea/
+.vscode/
+
+# Local databases, backups, SQLite sidecars, and operation locks
+*.sqlite
+*.sqlite3
+*.db
+*.db-*
+*-wal
+*-shm
+*-journal
+*.pulsecli.lock
+*.lock
+*.pre-restore-*
+*.pre-migration-*
+
+# Personal/local records and exports
+/personal_data/
+/personal-data/
+/private_data/
+/private-data/
+/local_data/
+/local-data/
+/records/
+*.bak
+*.backup
+
+# Local secrets and transient files
+*.pem
+*.key
+*.p12
+*.pfx
+*.secret
+*.secrets
+*.tmp
+*.temp
+.DS_Store
+Thumbs.db
+
+# Local build products and diagnostic output
+wheelhouse/
+*.whl
+*.tar.gz
+*.log
